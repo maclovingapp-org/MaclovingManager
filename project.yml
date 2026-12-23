@@ -1,0 +1,122 @@
+name: MaclovingManager
+options:
+  bundleIdPrefix: com.macloving
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  MaclovingKit:
+    url: https://github.com/maclovingapp-org/macloving-kit
+    from: 1.0.0
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    # Apple silicon only.
+    ARCHS: arm64
+    # The release pipeline overrides both (version from the tag, build number from Macloving).
+    MARKETING_VERSION: 1.0.2
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  MaclovingManager:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+        excludes:
+          - "AppIcon.icon"
+          - "AppIcon.icon/**"
+      - path: App/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: MaclovingKit
+        product: MaclovingKit
+      - package: MaclovingKit
+        product: MaclovingOnboarding
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Macloving
+        CFBundleName: Macloving
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: "26.0"
+        NSHumanReadableCopyright: "© 2026 Macloving, a Space Cherries LLC product. All rights reserved."
+        # Sparkle public key for Macloving updates (private key: this Mac's keychain, account
+        # "macloving-manager"). MaclovingKit sets the feed. Never change the key: shipped copies check it.
+        SUPublicEDKey: Dc6/ZFBlmcY/xrvHCAUvadz4RlDxiLItHvsLrMSn578=
+        SUEnableInstallerLauncherService: false
+    postBuildScripts:
+      # Sparkle comes prebuilt for Intel and Apple silicon: keep only arm64, then sign its parts again
+      # (inside out). The Developer ID export signs everything once more.
+      - name: Thin Sparkle to arm64
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          FW="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          [ -d "$FW" ] || exit 0
+          V="$FW/Versions/B"
+          for bin in "$V/Autoupdate" "$V/Updater.app/Contents/MacOS/Updater" \
+                     "$V/XPCServices/Downloader.xpc/Contents/MacOS/Downloader" \
+                     "$V/XPCServices/Installer.xpc/Contents/MacOS/Installer" "$V/Sparkle"; do
+            [ -f "$bin" ] || continue
+            if lipo "$bin" -verify_arch x86_64 2>/dev/null; then lipo "$bin" -remove x86_64 -output "$bin"; fi
+          done
+          [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ] || exit 0
+          for item in "$V/Autoupdate" "$V/Updater.app" "$V/XPCServices/Downloader.xpc" \
+                      "$V/XPCServices/Installer.xpc" "$FW"; do
+            [ -e "$item" ] || continue
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" -o runtime --timestamp=none \
+              --preserve-metadata=identifier,entitlements "$item"
+          done
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.manager
+        PRODUCT_NAME: Macloving
+        # Keeps the Swift module from sharing a name with MaclovingKit's Macloving class.
+        PRODUCT_MODULE_NAME: MaclovingManager
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        Release:
+          DEPLOYMENT_POSTPROCESSING: YES
+  # Logic tests: the catalog models and search, compiled straight into the bundle so they run without
+  # launching the app (no window appears while they run).
+  MaclovingManagerTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: App/Sources/Models.swift
+      - path: App/Sources/CatalogSearch.swift
+      - path: App/Sources/AppReplace.swift
+      - path: App/Sources/Palette.swift
+      - path: App/Sources/InstallQueue.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.manager.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+schemes:
+  MaclovingManager:
+    build:
+      targets:
+        MaclovingManager: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MaclovingManagerTests
