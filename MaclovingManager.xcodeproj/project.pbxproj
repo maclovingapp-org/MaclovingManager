@@ -14,9 +14,11 @@
 		2F690768FC2FE16ACB1D4E2B /* Installer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A4B8B5AE3BE9732480286C /* Installer.swift */; };
 		323FDE75BDB1163D6687F060 /* MaclovingKit in Frameworks */ = {isa = PBXBuildFile; productRef = CA99566FDADBC88873B42FDD /* MaclovingKit */; };
 		337948361BF6E9360CC09063 /* PaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44C6622012B5A73F80690C48 /* PaletteTests.swift */; };
+		33C24B7A1ECA721C37286483 /* AppVerify.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B54A06DBB3280C40270269 /* AppVerify.swift */; };
 		35F29820B1949CC651A1CCD5 /* WindowChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652E98E2025BEBE8C27D6EC2 /* WindowChrome.swift */; };
 		469D2B5C14CEFC499CAA87C9 /* CatalogSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8991C8DF6FD4393A119AD086 /* CatalogSearch.swift */; };
 		4CFE9FEFC6944DC77AEFC523 /* InstrumentSerif-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = C115E5D19C975340453821A2 /* InstrumentSerif-OFL.txt */; };
+		5B12C0B6EA388B695EFF8817 /* AppVerify.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B54A06DBB3280C40270269 /* AppVerify.swift */; };
 		5C20E11359BF8F44D70E82C2 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = AD247D13ED8BC05666A3DF60 /* AppIcon.icon */; };
 		66163E515AF66E18B81BA8EC /* RemoteImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 623FBC17DBD96D17B91EE6E2 /* RemoteImage.swift */; };
 		6688CF108A116D9EAB4BDD66 /* SearchPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 693BC1C4D9881A2F1F472777 /* SearchPopup.swift */; };
@@ -38,6 +40,8 @@
 		D0F691537343CCE0160778D3 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = EB7C68E0E414E34C8DE5A268 /* Inter-OFL.txt */; };
 		D27DA10BFED5ED700F7DA7E5 /* AppReplace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA10F5B182269EC50B0C653 /* AppReplace.swift */; };
 		D82C1A0ACB8EC354D8360AA4 /* InstrumentSerif-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 21AAF2F4AE33ABD414FF2235 /* InstrumentSerif-Regular.ttf */; };
+		DA47BA740D69B1DF29E9A063 /* Installer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A4B8B5AE3BE9732480286C /* Installer.swift */; };
+		E27131539EC76AE7604AAB96 /* AppVerifyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D98A437F8D8A6D7C0FF7ABE /* AppVerifyTests.swift */; };
 		E5EFA6B24260F4A5ADC0315C /* MaclovingManagerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF26B6CE6AF5570196D10FE3 /* MaclovingManagerApp.swift */; };
 		E76C9C1544D9A41B764746F0 /* Inter.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 850CCC17AE4F7ECBA4720BD8 /* Inter.ttf */; };
 		E7FF88772F015C9072CDDE6A /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBF689970B53E17559230E60 /* Motion.swift */; };
@@ -55,6 +59,7 @@
 		01A4B8B5AE3BE9732480286C /* Installer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Installer.swift; sourceTree = "<group>"; };
 		0BDED3636BC4CE1390C9EDCE /* ManagePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagePages.swift; sourceTree = "<group>"; };
 		0D854C59598AD329925ACEA2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		13B54A06DBB3280C40270269 /* AppVerify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVerify.swift; sourceTree = "<group>"; };
 		1B86F17F2373D1412391D57F /* DiscoverPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverPage.swift; sourceTree = "<group>"; };
 		2066C4E6531CCF72594B81F6 /* MaclovingManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MaclovingManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AAF2F4AE33ABD414FF2235 /* InstrumentSerif-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "InstrumentSerif-Regular.ttf"; sourceTree = "<group>"; };
@@ -63,6 +68,7 @@
 		3DA10F5B182269EC50B0C653 /* AppReplace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppReplace.swift; sourceTree = "<group>"; };
 		41BDF01226C80B4A48231223 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		44C6622012B5A73F80690C48 /* PaletteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteTests.swift; sourceTree = "<group>"; };
+		5D98A437F8D8A6D7C0FF7ABE /* AppVerifyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVerifyTests.swift; sourceTree = "<group>"; };
 		5F541E17A9A8764DCA653166 /* CatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTests.swift; sourceTree = "<group>"; };
 		623FBC17DBD96D17B91EE6E2 /* RemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImage.swift; sourceTree = "<group>"; };
 		652E98E2025BEBE8C27D6EC2 /* WindowChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowChrome.swift; sourceTree = "<group>"; };
@@ -147,6 +153,7 @@
 			isa = PBXGroup;
 			children = (
 				D576DE1AF170A0B21AFC8D45 /* AppReplaceTests.swift */,
+				5D98A437F8D8A6D7C0FF7ABE /* AppVerifyTests.swift */,
 				5F541E17A9A8764DCA653166 /* CatalogTests.swift */,
 				BADFBB38CF1CED2D7BED3AC8 /* InstallQueueTests.swift */,
 				44C6622012B5A73F80690C48 /* PaletteTests.swift */,
@@ -168,6 +175,7 @@
 			children = (
 				81A8F1CFA1D7186C101C336B /* AppDetailPage.swift */,
 				3DA10F5B182269EC50B0C653 /* AppReplace.swift */,
+				13B54A06DBB3280C40270269 /* AppVerify.swift */,
 				8991C8DF6FD4393A119AD086 /* CatalogSearch.swift */,
 				3B28177AD57AB2F831F1AB4D /* Components.swift */,
 				00B9D5989EDB269E05B6EF59 /* ContentView.swift */,
@@ -321,6 +329,7 @@
 			files = (
 				8E2A57F393F99BAB4F73C933 /* AppDetailPage.swift in Sources */,
 				D27DA10BFED5ED700F7DA7E5 /* AppReplace.swift in Sources */,
+				5B12C0B6EA388B695EFF8817 /* AppVerify.swift in Sources */,
 				469D2B5C14CEFC499CAA87C9 /* CatalogSearch.swift in Sources */,
 				EA5C4816B20E2FCA6EA9D7C3 /* Components.swift in Sources */,
 				7E2DA31F107EEC8854AB9D8D /* ContentView.swift in Sources */,
@@ -352,10 +361,13 @@
 			files = (
 				CA6B3C0F13760A6DF27129C0 /* AppReplace.swift in Sources */,
 				8FE459E5B814C9E8E44C63BF /* AppReplaceTests.swift in Sources */,
+				33C24B7A1ECA721C37286483 /* AppVerify.swift in Sources */,
+				E27131539EC76AE7604AAB96 /* AppVerifyTests.swift in Sources */,
 				8E51C2B02DCBCDEF88422A39 /* CatalogSearch.swift in Sources */,
 				FC3D05DC527410AC51C5F339 /* CatalogTests.swift in Sources */,
 				147C0205D3A21C66FEAC7F9C /* InstallQueue.swift in Sources */,
 				FD68FE349662E5CF67E2F710 /* InstallQueueTests.swift in Sources */,
+				DA47BA740D69B1DF29E9A063 /* Installer.swift in Sources */,
 				B4B763D27B3201604349416B /* Models.swift in Sources */,
 				A6BD7BD214F1CD4F3DA7F123 /* Palette.swift in Sources */,
 				337948361BF6E9360CC09063 /* PaletteTests.swift in Sources */,

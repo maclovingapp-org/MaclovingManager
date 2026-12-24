@@ -46,11 +46,14 @@ enum Installer {
     /// the device token is dropped on redirects to another host.
     private final class Download: NSObject, URLSessionDownloadDelegate {
         private let progress: (Int64, Int64) -> Void
+        /// The size the catalog promises, or 0 when it doesn't say.
+        private let size: Int64
         private var continuation: CheckedContinuation<URL, Error>?
         private var finished: URL?
         private var failure: Error?
 
-        init(progress: @escaping (Int64, Int64) -> Void) {
+        init(size: Int64, progress: @escaping (Int64, Int64) -> Void) {
+            self.size = size
             self.progress = progress
         }
 
@@ -81,6 +84,12 @@ enum Installer {
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+            if size > 0, totalBytesWritten > size {
+                // More than the release's size: stop before it fills the disk.
+                failure = Failure(message: "The download isn't the size it should be.")
+                downloadTask.cancel()
+                return
+            }
             progress(totalBytesWritten, totalBytesExpectedToWrite)
         }
 
@@ -92,11 +101,19 @@ enum Installer {
                 failure = Failure(message: body?["message"] as? String ?? "The download failed (\(status)).")
                 return
             }
+            if size > 0 {
+                let received = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value
+                guard received == size else {
+                    failure = Failure(message: "The download isn't the size it should be.")
+                    return
+                }
+            }
             do {
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let name = downloadTask.response?.suggestedFilename ?? downloadTask.originalRequest?.url?.lastPathComponent ?? "download"
-                let file = folder.appendingPathComponent(name)
+                // The name comes from the server: only ever a file inside our folder.
+                let file = folder.appendingPathComponent((name as NSString).lastPathComponent)
                 try FileManager.default.moveItem(at: location, to: file)
                 finished = file
             } catch {
@@ -105,12 +122,14 @@ enum Installer {
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            if let error {
+            if let failure {
+                continuation?.resume(throwing: failure)
+            } else if let error {
                 continuation?.resume(throwing: (error as? URLError)?.code == .cancelled ? CancellationError() : error)
             } else if let finished {
                 continuation?.resume(returning: finished)
             } else {
-                continuation?.resume(throwing: failure ?? Failure(message: "The download failed."))
+                continuation?.resume(throwing: Failure(message: "The download failed."))
             }
             continuation = nil
         }
@@ -118,8 +137,8 @@ enum Installer {
 
     /// Downloads one release into a fresh temporary folder and returns the file, reporting bytes written and
     /// expected (−1 when the server doesn't say). Cancelling the task cancels the download.
-    static func download(_ url: URL, progress: @escaping (Int64, Int64) -> Void = { _, _ in }) async throws -> URL {
-        try await Download(progress: progress).run(URLRequest(url: url))
+    static func download(_ url: URL, size: Int64 = 0, progress: @escaping (Int64, Int64) -> Void = { _, _ in }) async throws -> URL {
+        try await Download(size: size, progress: progress).run(URLRequest(url: url))
     }
 
     /// Whether an app with this bundle ID is running now.
@@ -147,9 +166,15 @@ enum Installer {
     // MARK: Install
 
     /// Installs the app inside a downloaded DMG or ZIP, replacing `existing` if given (quitting it first, and
-    /// opening the new copy again if it was running). Returns where it went.
-    static func install(_ file: URL, name: String, replacing existing: InstalledApp?) async throws -> URL {
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    /// opening it again if it was running). Returns where it went.
+    ///
+    /// The new copy is written next to its destination and checked there (`AppVerify`) before anything on this Mac
+    /// changes: a bad download never quits or touches the app that's installed.
+    static func install(_ file: URL, _ expected: AppVerify.Expected, replacing existing: InstalledApp?,
+                        requirement: String = AppVerify.requirement(teams: AppVerify.trustedTeams)) async throws -> URL {
+        let name = expected.name
+        var keepsFile = false
+        defer { if !keepsFile { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
         let unpacked = file.deletingLastPathComponent().appendingPathComponent("unpacked")
         var mounted = false
         switch file.pathExtension.lowercased() {
@@ -159,7 +184,13 @@ enum Installer {
         case "zip":
             try run("/usr/bin/ditto", ["-x", "-k", file.path, unpacked.path])
         case "pkg":
-            // Installer packages go through Apple's Installer, which asks the person itself.
+            // Installer packages go through Apple's Installer, which asks the person itself. It reads the file after
+            // this returns, so the file stays (macOS clears the temporary folder).
+            let signature = (try? run("/usr/sbin/pkgutil", ["--check-signature", file.path])) ?? ""
+            guard AppVerify.trustedTeams.contains(where: { signature.contains("Developer ID Installer: ") && signature.contains("(\($0))") }) else {
+                throw Failure(message: "The download isn't signed by Macloving, so it wasn't opened.")
+            }
+            keepsFile = true
             NSWorkspace.shared.open(file)
             throw Failure(message: "\(name) opens in Installer to finish.")
         default:
@@ -167,41 +198,58 @@ enum Installer {
         }
         defer { if mounted { _ = try? run("/usr/bin/hdiutil", ["detach", unpacked.path, "-force"]) } }
 
-        let items = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-        guard let app = items.first(where: { $0.pathExtension == "app" }) else {
+        let items = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard let app = items.first(where: { item in
+            guard item.pathExtension == "app", let v = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+            return v.isDirectory == true && v.isSymbolicLink != true
+        }) else {
             throw Failure(message: "The download doesn't contain an app.")
         }
 
-        var wasRunning = false
-        if let existing { wasRunning = try await quit(existing.bundleId, at: existing.url, name: name) }
         // Copy next to the destination first, then swap, so a failed copy never leaves the person without the app.
-        let destination = existing?.url ?? folders[0].appendingPathComponent(app.lastPathComponent)
-        let placed: URL
+        var destination = existing?.url ?? folders[0].appendingPathComponent(app.lastPathComponent)
+        if existing == nil { try AppVerify.checkDestination(destination, name: name) }
+        let staging: URL
         do {
-            placed = try place(app, at: destination)
+            staging = try stage(app, nextTo: destination)
         } catch where existing == nil {
             // No write access to /Applications: use ~/Applications instead.
             try FileManager.default.createDirectory(at: folders[1], withIntermediateDirectories: true)
-            placed = try place(app, at: folders[1].appendingPathComponent(app.lastPathComponent))
+            destination = folders[1].appendingPathComponent(app.lastPathComponent)
+            try AppVerify.checkDestination(destination, name: name)
+            staging = try stage(app, nextTo: destination)
         }
-        if wasRunning {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = false
-            _ = try? await NSWorkspace.shared.openApplication(at: placed, configuration: configuration)
+        // Gone after the swap; still there if anything below fails.
+        defer { try? FileManager.default.removeItem(at: staging) }
+        try AppVerify.check(staging, expected, requirement: requirement)
+
+        var wasRunning = false
+        if let existing { wasRunning = try await quit(existing.bundleId, at: existing.url, name: name) }
+        // Opens whichever copy is in place: the new one, or the old one if the swap failed.
+        do { try AppReplace.replace(destination, with: staging) } catch {
+            if wasRunning { await reopen(destination) }
+            throw error
         }
-        return placed
+        if wasRunning { await reopen(destination) }
+        return destination
     }
 
-    private static func place(_ app: URL, at destination: URL) throws -> URL {
-        let staging = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).app")
+    private static func reopen(_ app: URL) async {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    }
+
+    private static func stage(_ app: URL, nextTo destination: URL) throws -> URL {
+        let folder = destination.deletingLastPathComponent()
+        let staging = folder.appendingPathComponent(AppReplace.stagingName())
         do {
             try run("/usr/bin/ditto", [app.path, staging.path])
         } catch {
             try? FileManager.default.removeItem(at: staging)
-            throw Failure(message: "Couldn't write to \(destination.deletingLastPathComponent().path).")
+            throw Failure(message: "Couldn't write to \(folder.path).")
         }
-        try AppReplace.replace(destination, with: staging)
-        return destination
+        return staging
     }
 
     // MARK: Remove

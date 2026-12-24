@@ -101,6 +101,8 @@ targets:
       - path: App/Sources/Models.swift
       - path: App/Sources/CatalogSearch.swift
       - path: App/Sources/AppReplace.swift
+      - path: App/Sources/AppVerify.swift
+      - path: App/Sources/Installer.swift
       - path: App/Sources/Palette.swift
       - path: App/Sources/InstallQueue.swift
     settings:

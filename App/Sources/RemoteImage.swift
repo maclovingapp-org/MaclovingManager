@@ -7,7 +7,12 @@ import SwiftUI
 final class ImageCache {
     static let shared = ImageCache()
 
-    private let memory = NSCache<NSURL, NSImage>()
+    /// Bounded: a full-size screenshot takes about 20 MB once drawn. What's on screen is held by its view.
+    private let memory: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.totalCostLimit = 256 << 20
+        return cache
+    }()
     private var loading: [URL: Task<NSImage?, Never>] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -32,7 +37,10 @@ final class ImageCache {
         loading[url] = task
         let image = await task.value
         loading[url] = nil
-        if let image { memory.setObject(image, forKey: url as NSURL) }
+        if let image {
+            let pixels = image.representations.first.map { $0.pixelsWide * $0.pixelsHigh } ?? 0
+            memory.setObject(image, forKey: url as NSURL, cost: max(pixels, 1) * 4)
+        }
         return image
     }
 

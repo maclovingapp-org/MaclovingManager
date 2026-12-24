@@ -16,7 +16,9 @@ struct MaclovingManagerApp: App {
         let macloving = Macloving(appSlug: "macloving-manager", baseURL: Store.baseURL)
         _macloving = StateObject(wrappedValue: macloving)
         let updates = macloving.updates
-        _store = StateObject(wrappedValue: Store(baseURL: Store.baseURL, updateSelf: { updates.checkForUpdates() }))
+        let store = Store(baseURL: Store.baseURL, updateSelf: { updates.checkForUpdates() })
+        _store = StateObject(wrappedValue: store)
+        AppDelegate.store = store
     }
 
     var body: some Scene {
@@ -82,6 +84,19 @@ struct MaclovingManagerApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static weak var store: Store?
+
+    /// Quitting (or closing the last window) while an app is being swapped waits the few seconds until it's in place.
+    /// Downloads don't hold it up.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Self.store?.isReplacingApps == true else { return .terminateNow }
+        Task { @MainActor in
+            for _ in 0..<600 where Self.store?.isReplacingApps == true { try? await Task.sleep(for: .milliseconds(100)) }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     /// With the menu bar item on, Macloving keeps running (and checking for updates) after its window closes.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !UserDefaults.standard.bool(forKey: Store.Keys.showMenuBarExtra)

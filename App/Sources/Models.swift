@@ -23,6 +23,9 @@ struct CatalogApp: Decodable, Identifiable, Hashable {
         /// One line on what's new; nil from servers older than it in the catalog.
         var summary: String?
 
+        /// Whether this release opens on `macOS` ("26.1").
+        func runs(on macOS: String) -> Bool { !macOS.isOlderVersion(than: minMacOS) }
+
         var date: Date? { publishedAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     }
 

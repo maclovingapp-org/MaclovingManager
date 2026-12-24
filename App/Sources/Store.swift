@@ -77,10 +77,14 @@ final class Store: ObservableObject {
     /// How often a running Macloving checks for new apps and updates on its own.
     static let checkInterval: TimeInterval = 4 * 60 * 60
 
-    @Published private(set) var apps: [CatalogApp] = []
+    @Published private(set) var apps: [CatalogApp] = [] { didSet { matchInstalled() } }
     @Published private(set) var categories: [Catalog.Category] = []
     @Published private(set) var collections: [Catalog.Collection] = []
-    @Published private(set) var installed: [InstalledApp] = []
+    @Published private(set) var installed: [InstalledApp] = [] { didSet { if installed != oldValue { matchInstalled() } } }
+    /// The copy on this Mac of each catalog app, by slug. Worked out when either list changes: pages ask many times.
+    private var copies: [String: InstalledApp] = [:]
+    /// Whether an app found by name is one of ours (reads its signature), remembered per copy.
+    private var ours: [InstalledApp: Bool] = [:]
     /// The install queue by slug: what's happening to each app right now.
     @Published private(set) var jobs: [String: Job] = [:]
     /// The order apps were added to the queue, for the menu bar and Updates.
@@ -109,6 +113,7 @@ final class Store: ObservableObject {
     private var updateSelfWhenIdle = false
     /// Apps queued by automatic updates, so a notification can say what changed.
     private var automatic: Set<String> = []
+    private var backoff = AutoUpdateBackoff(wait: Store.checkInterval)
     private var detailsLoadedAt: [String: Date] = [:]
     private var backgroundChecks: Task<Void, Never>?
 
@@ -122,8 +127,15 @@ final class Store: ObservableObject {
             .store(in: &watchers)
         // An app that was open quits: an automatic update that waited for it can go ahead.
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+            .filter { note in
+                // Only a Macloving app can have been waited for; every other app quitting is of no interest.
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                return app?.bundleIdentifier?.lowercased().hasPrefix("com.macloving.") ?? false
+            }
             .sink { [weak self] _ in self?.autoUpdateIfEnabled() }
             .store(in: &watchers)
+        // Hidden half-installed copies from an install that was cut off.
+        Task.detached(priority: .utility) { Installer.folders.forEach { AppReplace.removeLeftovers(in: $0) } }
         #if DEBUG
         listenForTestCommands()
         #endif
@@ -252,15 +264,28 @@ final class Store: ObservableObject {
 
     /// The copy on this Mac: by its Macloving bundle ID (any letter case, as in com.macloving.Notlet), else by
     /// name, for copies from before the app moved to Macloving (they're replaced by the Macloving one on update).
-    func installedCopy(of app: CatalogApp) -> InstalledApp? {
-        let bundleId = (app.slug == "macloving-manager" ? "com.macloving.manager" : "com.macloving.\(app.slug)").lowercased()
-        return installed.first { $0.bundleId.lowercased() == bundleId }
-            ?? installed.first { $0.names.contains(app.name.lowercased()) }
+    /// Another developer's app with the same name never counts (see `AppVerify.isOurs`).
+    func installedCopy(of app: CatalogApp) -> InstalledApp? { copies[app.slug] }
+
+    private func matchInstalled() {
+        ours = ours.filter { installed.contains($0.key) }
+        copies = [:]
+        for app in apps {
+            copies[app.slug] = AppVerify.installedCopy(slug: app.slug, name: app.name, in: installed) { copy in
+                if let known = ours[copy] { return known }
+                let mine = AppVerify.isOurs(copy)
+                ours[copy] = mine
+                return mine
+            }
+        }
     }
 
     func state(of app: CatalogApp) -> State {
         if let copy = installedCopy(of: app) {
-            if let release = app.release, copy.version.isOlderVersion(than: release.version) { return .updateAvailable(copy) }
+            // An update this macOS can't open is not offered: it would replace an app that works.
+            if let release = app.release, release.runs(on: AppVerify.currentMacOS), copy.version.isOlderVersion(than: release.version) {
+                return .updateAvailable(copy)
+            }
             return .installed(copy)
         }
         return app.release == nil ? .comingSoon : .available
@@ -362,7 +387,7 @@ final class Store: ObservableObject {
     // MARK: Actions
 
     func openPage(_ app: CatalogApp) {
-        if let url = URL(string: app.pageUrl) { NSWorkspace.shared.open(url) }
+        if let url = URL(string: app.pageUrl), ["https", "http"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
     }
 
     func launch(_ app: CatalogApp) {
@@ -379,7 +404,11 @@ final class Store: ObservableObject {
             if !automatically { updateSelf() }
             return
         }
-        guard app.release != nil, jobs[app.slug] == nil else { return }
+        guard let release = app.release, jobs[app.slug] == nil else { return }
+        guard release.runs(on: AppVerify.currentMacOS) else {
+            if !automatically { report("\(app.name) needs macOS \(release.minMacOS) or later.") }
+            return
+        }
         if automatically { automatic.insert(app.slug) }
         jobs[app.slug] = Job(phase: .queued)
         jobOrder.append(app.slug)
@@ -406,6 +435,9 @@ final class Store: ObservableObject {
         }
     }
 
+    /// An app is being swapped or removed right now: quitting would leave it half done (or closed for good).
+    var isReplacingApps: Bool { jobs.values.contains { [.installing, .updating, .removing].contains($0.phase) } }
+
     private func updateSelfIfWaiting() {
         guard updateSelfWhenIdle else { return }
         updateSelfWhenIdle = false
@@ -430,7 +462,7 @@ final class Store: ObservableObject {
             jobs[slug]?.phase = .downloading
             let url = baseURL.appendingPathComponent("api/v1/updates/\(app.slug)/\(release.id)")
             var lastShown = Date.distantPast
-            let file = try await Installer.download(url) { [weak self] received, expected in
+            let file = try await Installer.download(url, size: Int64(release.sizeBytes)) { [weak self] received, expected in
                 // Several times a second at most, so a fast download doesn't flood the window with redraws.
                 let now = Date()
                 guard now.timeIntervalSince(lastShown) > 0.15 || received == expected else { return }
@@ -441,14 +473,21 @@ final class Store: ObservableObject {
                     self?.jobs[slug]?.expected = expected
                 }
             }
-            try Task.checkCancellation()
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                throw CancellationError()
+            }
             jobs[slug]?.phase = existing == nil ? .installing : .updating
-            _ = try await Installer.install(file, name: app.name, replacing: existing)
+            _ = try await Installer.install(file, .init(slug: slug, name: app.name, version: release.version, installedVersion: existing?.version),
+                                            replacing: existing)
+            backoff.succeeded(slug)
             if existing != nil { record(UpdateRecord(slug: slug, version: release.version, date: Date())) }
             if automatic.contains(slug) { Notifier.post(title: "\(app.name) updated", body: "Version \(release.version) is installed.") }
         } catch is CancellationError {
             // Cancelled from its button: nothing to say.
+            if automatic.contains(slug) { backoff.failed(slug, release: release.id) }
         } catch {
+            if automatic.contains(slug) { backoff.failed(slug, release: release.id) }
             if !automatic.contains(slug) { report("\(app.name): \(error.localizedDescription)") }
         }
         automatic.remove(slug)
@@ -472,6 +511,7 @@ final class Store: ObservableObject {
         guard UserDefaults.standard.bool(forKey: Keys.autoUpdate), !Self.isSnapshotting else { return }
         scanInstalled()
         for app in updates where !isThisApp(app) && !isRunning(app) {
+            guard let release = app.release, backoff.allows(app.slug, release: release.id) else { continue }
             enqueue(app, automatically: true)
         }
     }

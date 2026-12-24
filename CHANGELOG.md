@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.1 — 2026-12-24
+
+- Macloving now checks that every app it installs is signed by Macloving and wasn't changed on the way. Please update.
+- Another developer's app with the same name as a Macloving app is never updated over or removed.
+- Updates that need a newer macOS than yours are no longer offered.
+- If a download is bad, the app you have stays open and untouched.
+- Quitting Macloving during an install lets it finish first.
+
 ## 3.3.0 — 2026-12-20
 
 - Up to three apps now download and install at once. The rest wait and start as soon as there's room.
